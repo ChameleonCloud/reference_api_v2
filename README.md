@@ -67,6 +67,7 @@ The config file is read at startup; the server must be restarted to pick up chan
 | Key | Env var | Default | Description |
 |-----|---------|---------|-------------|
 | `ref_dir` | `REFERENCE_API_REF_DIR` | `reference-repository/data/chameleoncloud` | Path to the reference-repository data directory. Relative paths are resolved from the project root. |
+| `source_url` | — | `https://github.com/ChameleonCloud/reference-repository/blob/{version}/data/chameleoncloud` | Base of each node's `source` link. `{version}` is replaced with the served data commit, or `HEAD` if unknown. |
 
 ### `[availability]`
 

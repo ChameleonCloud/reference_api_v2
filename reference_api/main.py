@@ -196,6 +196,23 @@ def get_ref_dir(repo_root: Path = Depends(get_repo_root)) -> Path:
     return (repo_root / "data" / "chameleoncloud").resolve()
 
 
+@lru_cache(maxsize=1)
+def get_source_url(repo_root: Path = Depends(get_repo_root)) -> str:
+    config_path = repo_root.parent / "etc" / "config.toml"
+    if config_path.exists():
+        try:
+            with open(config_path, "rb") as f:
+                cfg = tomllib.load(f)
+            if source_url := cfg.get("reference", {}).get("source_url"):
+                return source_url
+        except (tomllib.TOMLDecodeError, OSError):
+            pass
+
+    return (
+        "https://github.com/ChameleonCloud/reference-repository/blob/{version}/data/chameleoncloud"
+    )
+
+
 @app.get(
     "/",
     response_model=dict,
@@ -649,10 +666,11 @@ def list_nodes(
     offset: int = Query(0, ge=0, description="Offset for pagination"),
     limit: int = Query(500, gt=0, le=500, description="Limit for pagination"),
     ref_dir: Path = Depends(get_ref_dir),
-    repo_root: Path = Depends(get_repo_root)
+    repo_root: Path = Depends(get_repo_root),
+    source_url: str = Depends(get_source_url)
 ):
     collection = nodes.get_nodes_collection(
-        ref_dir, site_id, cluster_id, repo_root, offset, limit
+        ref_dir, site_id, cluster_id, repo_root, source_url, offset, limit
     )
     if collection is None:
         raise HTTPException(status_code=404, detail="Site/cluster not found")
@@ -677,10 +695,11 @@ def get_node(
         ..., description="The unique identifier for the node."
     ),
     ref_dir: Path = Depends(get_ref_dir),
-    repo_root: Path = Depends(get_repo_root)
+    repo_root: Path = Depends(get_repo_root),
+    source_url: str = Depends(get_source_url)
 ):
     node = nodes.get_node_details(
-        ref_dir, site_id, cluster_id, node_id, repo_root
+        ref_dir, site_id, cluster_id, node_id, repo_root, source_url
     )
     if not node:
         raise HTTPException(status_code=404, detail="Node not found")
@@ -784,9 +803,10 @@ async def get_node_availability(
     node_id: str = FastApiPath(...),
     ref_dir: Path = Depends(get_ref_dir),
     repo_root: Path = Depends(get_repo_root),
+    source_url: str = Depends(get_source_url),
     cache: AvailabilityCache = Depends(get_availability_cache),
 ):
-    if not nodes.get_node_details(ref_dir, site_id, cluster_id, node_id, repo_root):
+    if not nodes.get_node_details(ref_dir, site_id, cluster_id, node_id, repo_root, source_url):
         raise HTTPException(status_code=404, detail="Node not found")
     cached = await cache.get_node(site_id, node_id)
     if cached is None:
@@ -852,6 +872,7 @@ async def search_nodes(  # pylint: disable=too-many-locals,too-many-branches,too
     limit: int = Query(500, gt=0, le=500),
     ref_dir: Path = Depends(get_ref_dir),
     repo_root: Path = Depends(get_repo_root),
+    source_url: str = Depends(get_source_url),
     cache: AvailabilityCache = Depends(get_availability_cache),
 ):
     if (start is None) != (end is None):
@@ -925,7 +946,7 @@ async def search_nodes(  # pylint: disable=too-many-locals,too-many-branches,too
                     "availability_until": availability_until,
                     "links": [
                         utils.make_node_source_link(
-                            current_site_id, cluster_id, node_uuid, version
+                            source_url, current_site_id, cluster_id, node_uuid, version
                         )
                     ],
                 }))

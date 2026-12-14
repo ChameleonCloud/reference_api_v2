@@ -89,6 +89,15 @@ def test_node_source_link(client):
     )
 
 
+def test_source_url_from_config(tmp_path):
+    from reference_api.main import get_source_url
+    (tmp_path / "etc").mkdir()
+    (tmp_path / "etc" / "config.toml").write_text(
+        '[reference]\nsource_url = "https://example.com/{version}"\n'
+    )
+    assert get_source_url(tmp_path / "reference-repository") == "https://example.com/{version}"
+
+
 def test_flavors_and_flavor(client):
     r = client.get("/sites/kvm/flavors")
     assert r.status_code == 200

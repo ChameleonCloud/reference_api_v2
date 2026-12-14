@@ -4,8 +4,6 @@ from typing import List, Dict, Optional, Any
 from reference_api.api import collections
 from reference_api.storage import filesystem
 
-REFERENCE_REPO_URL = "https://github.com/ChameleonCloud/reference-repository"
-
 
 def get_version_meta(repo_root: Path) -> Dict[str, Optional[str]]:
     """Get repository version and timestamp."""
@@ -158,12 +156,12 @@ def make_item_links(
 
 
 def make_node_source_link(
-    site_id: str, cluster_id: str, node_id: str, version: Optional[str]
+    source_url: str, site_id: str, cluster_id: str, node_id: str, version: Optional[str]
 ) -> Dict[str, str]:
     path = filesystem.get_node_path(site_id, cluster_id, node_id)
     return {
         "rel": "source",
-        "href": f"{REFERENCE_REPO_URL}/blob/{version or 'HEAD'}/data/chameleoncloud/{path}",
+        "href": f"{source_url.format(version=version or 'HEAD')}/{path}",
     }
 
 
