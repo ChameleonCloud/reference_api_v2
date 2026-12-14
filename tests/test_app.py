@@ -79,6 +79,16 @@ def test_nodes_and_node(client):
     assert r2.status_code == 200
 
 
+def test_node_source_link(client):
+    node_id = "03129bbe-330c-4591-bc17-96d7e15d3e74"
+    j = client.get(f"/sites/uc/clusters/chameleon/nodes/{node_id}").json()
+    links = {link["rel"]: link["href"] for link in j["links"]}
+    assert links["source"] == (
+        f"https://github.com/ChameleonCloud/reference-repository/blob/{j['version']}"
+        f"/data/chameleoncloud/sites/uc/clusters/chameleon/nodes/{node_id}.json"
+    )
+
+
 def test_flavors_and_flavor(client):
     r = client.get("/sites/kvm/flavors")
     assert r.status_code == 200

@@ -20,6 +20,9 @@ def _create_node_item_from_data(
     node_item.links = utils.make_item_links(
         "node", site_id, cluster_id, node_id, version=meta.get("version")
     )
+    node_item.links.append(
+        utils.make_node_source_link(site_id, cluster_id, node_id, meta.get("version"))
+    )
     node_item.version = meta.get("version")
     return node_item
 

@@ -30,7 +30,7 @@ from reference_api.availability.models import (
     SearchNodeItem,
 )
 from reference_api.availability.worker import run_sync_loop
-from reference_api.services import clusters, flavors, nodes, site_root, sites
+from reference_api.services import clusters, flavors, nodes, site_root, sites, utils
 from reference_api.storage import filesystem
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -851,11 +851,13 @@ async def search_nodes(  # pylint: disable=too-many-locals,too-many-branches,too
     offset: int = Query(0, ge=0),
     limit: int = Query(500, gt=0, le=500),
     ref_dir: Path = Depends(get_ref_dir),
+    repo_root: Path = Depends(get_repo_root),
     cache: AvailabilityCache = Depends(get_availability_cache),
 ):
     if (start is None) != (end is None):
         raise HTTPException(status_code=400, detail="Provide both start and end, or neither")
 
+    version = utils.get_version(repo_root)
     now = datetime.now(timezone.utc)
     results: list[SearchNodeItem] = []
     for site_data in filesystem.list_sites(ref_dir):
@@ -921,6 +923,11 @@ async def search_nodes(  # pylint: disable=too-many-locals,too-many-branches,too
                     "cluster_id": cluster_id,
                     "availability": availability,
                     "availability_until": availability_until,
+                    "links": [
+                        utils.make_node_source_link(
+                            current_site_id, cluster_id, node_uuid, version
+                        )
+                    ],
                 }))
 
     return NodeSearchResponse(
