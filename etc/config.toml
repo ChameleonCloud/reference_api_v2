@@ -4,6 +4,7 @@ port = 8000
 
 [reference]
 ref_dir = "reference-repository/data/chameleoncloud"
+source_url = "https://github.com/ChameleonCloud/reference-repository/blob/{version}/data/chameleoncloud"
 
 [availability]
 poll_interval_seconds = 60
