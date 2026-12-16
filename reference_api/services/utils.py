@@ -155,6 +155,16 @@ def make_item_links(
     return links
 
 
+def make_node_source_link(
+    source_url: str, site_id: str, cluster_id: str, node_id: str, version: Optional[str]
+) -> Dict[str, str]:
+    path = filesystem.get_node_path(site_id, cluster_id, node_id)
+    return {
+        "rel": "source",
+        "href": f"{source_url.format(version=version or 'HEAD')}/{path}",
+    }
+
+
 def make_collection_links(
     item_type: str, site_id: str, cluster_id: Optional[str] = None
 ) -> List[Dict[str, str]]:

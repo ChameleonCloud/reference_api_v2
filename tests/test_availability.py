@@ -118,6 +118,17 @@ def test_search_unknown_when_cache_empty(mock_ref_dir, tmp_repo_dir, empty_cache
     assert all(item["availability"] == "unknown" for item in j["items"])
 
 
+def test_search_source_link(mock_ref_dir, tmp_repo_dir, empty_cache):
+    client = _make_client(mock_ref_dir, tmp_repo_dir, empty_cache)
+    version = client.get("/").json()["version"]
+    items = {item["uid"]: item for item in client.get("/nodes/search").json()["items"]}
+    assert items[NODE_UUID]["links"] == [{
+        "rel": "source",
+        "href": f"https://github.com/ChameleonCloud/reference-repository/blob/{version}"
+                f"/data/chameleoncloud/sites/uc/clusters/chameleon/nodes/{NODE_UUID}.json",
+    }]
+
+
 def test_search_node_type_filter(mock_ref_dir, tmp_repo_dir, empty_cache):
     client = _make_client(mock_ref_dir, tmp_repo_dir, empty_cache)
     assert client.get("/nodes/search?node_type=gpu_rtx_6000").json()["total"] == 1

@@ -30,7 +30,7 @@ from reference_api.availability.models import (
     SearchNodeItem,
 )
 from reference_api.availability.worker import run_sync_loop
-from reference_api.services import clusters, flavors, nodes, site_root, sites
+from reference_api.services import clusters, flavors, nodes, site_root, sites, utils
 from reference_api.storage import filesystem
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -194,6 +194,23 @@ def get_ref_dir(repo_root: Path = Depends(get_repo_root)) -> Path:
 
     # default path
     return (repo_root / "data" / "chameleoncloud").resolve()
+
+
+@lru_cache(maxsize=1)
+def get_source_url(repo_root: Path = Depends(get_repo_root)) -> str:
+    config_path = repo_root.parent / "etc" / "config.toml"
+    if config_path.exists():
+        try:
+            with open(config_path, "rb") as f:
+                cfg = tomllib.load(f)
+            if source_url := cfg.get("reference", {}).get("source_url"):
+                return source_url
+        except (tomllib.TOMLDecodeError, OSError):
+            pass
+
+    return (
+        "https://github.com/ChameleonCloud/reference-repository/blob/{version}/data/chameleoncloud"
+    )
 
 
 @app.get(
@@ -649,10 +666,11 @@ def list_nodes(
     offset: int = Query(0, ge=0, description="Offset for pagination"),
     limit: int = Query(500, gt=0, le=500, description="Limit for pagination"),
     ref_dir: Path = Depends(get_ref_dir),
-    repo_root: Path = Depends(get_repo_root)
+    repo_root: Path = Depends(get_repo_root),
+    source_url: str = Depends(get_source_url)
 ):
     collection = nodes.get_nodes_collection(
-        ref_dir, site_id, cluster_id, repo_root, offset, limit
+        ref_dir, site_id, cluster_id, repo_root, source_url, offset, limit
     )
     if collection is None:
         raise HTTPException(status_code=404, detail="Site/cluster not found")
@@ -677,10 +695,11 @@ def get_node(
         ..., description="The unique identifier for the node."
     ),
     ref_dir: Path = Depends(get_ref_dir),
-    repo_root: Path = Depends(get_repo_root)
+    repo_root: Path = Depends(get_repo_root),
+    source_url: str = Depends(get_source_url)
 ):
     node = nodes.get_node_details(
-        ref_dir, site_id, cluster_id, node_id, repo_root
+        ref_dir, site_id, cluster_id, node_id, repo_root, source_url
     )
     if not node:
         raise HTTPException(status_code=404, detail="Node not found")
@@ -784,9 +803,10 @@ async def get_node_availability(
     node_id: str = FastApiPath(...),
     ref_dir: Path = Depends(get_ref_dir),
     repo_root: Path = Depends(get_repo_root),
+    source_url: str = Depends(get_source_url),
     cache: AvailabilityCache = Depends(get_availability_cache),
 ):
-    if not nodes.get_node_details(ref_dir, site_id, cluster_id, node_id, repo_root):
+    if not nodes.get_node_details(ref_dir, site_id, cluster_id, node_id, repo_root, source_url):
         raise HTTPException(status_code=404, detail="Node not found")
     cached = await cache.get_node(site_id, node_id)
     if cached is None:
@@ -827,7 +847,7 @@ async def get_site_availability(
     summary="Search nodes by hardware properties and availability window",
     tags=["Nodes", "Availability"],
 )
-async def search_nodes(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
+async def search_nodes(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements,too-many-nested-blocks
     site_id: Optional[str] = Query(None, description="Filter by site, e.g. tacc or uc"),
     node_type: Optional[str] = Query(None, description="Filter by node type, e.g. compute_skylake"),
     arch: Optional[str] = Query(
@@ -851,11 +871,14 @@ async def search_nodes(  # pylint: disable=too-many-locals,too-many-branches,too
     offset: int = Query(0, ge=0),
     limit: int = Query(500, gt=0, le=500),
     ref_dir: Path = Depends(get_ref_dir),
+    repo_root: Path = Depends(get_repo_root),
+    source_url: str = Depends(get_source_url),
     cache: AvailabilityCache = Depends(get_availability_cache),
 ):
     if (start is None) != (end is None):
         raise HTTPException(status_code=400, detail="Provide both start and end, or neither")
 
+    version = utils.get_version(repo_root)
     now = datetime.now(timezone.utc)
     results: list[SearchNodeItem] = []
     for site_data in filesystem.list_sites(ref_dir):
@@ -921,6 +944,11 @@ async def search_nodes(  # pylint: disable=too-many-locals,too-many-branches,too
                     "cluster_id": cluster_id,
                     "availability": availability,
                     "availability_until": availability_until,
+                    "links": [
+                        utils.make_node_source_link(
+                            source_url, current_site_id, cluster_id, node_uuid, version
+                        )
+                    ],
                 }))
 
     return NodeSearchResponse(
