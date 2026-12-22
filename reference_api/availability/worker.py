@@ -57,9 +57,9 @@ async def _sync_site(
     def _fetch():
         return client.list_host_allocations()
 
-    nodes, known_uuids, unavailable_uuids = await asyncio.wait_for(
+    nodes, known_uuids, unavailable_uuids, host_flags = await asyncio.wait_for(
         loop.run_in_executor(None, _fetch),
         timeout=site_timeout,
     )
-    await cache.update_site(site_id, nodes, known_uuids, unavailable_uuids)
+    await cache.update_site(site_id, nodes, known_uuids, unavailable_uuids, host_flags)
     LOG.info("Synced availability for site %s: %d nodes", site_id, len(known_uuids))

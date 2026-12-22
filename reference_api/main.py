@@ -24,6 +24,7 @@ from reference_api.availability.cache import AvailabilityCache
 from reference_api.availability.models import (
     FlavorAvailabilityResponse,
     FlavorAvailabilitySegment,
+    HostFlags,
     NodeAvailabilityResponse,
     NodeSearchResponse,
     Reservation,
@@ -890,8 +891,9 @@ async def search_nodes(  # pylint: disable=too-many-locals,too-many-branches,too
         site_result = await cache.get_site_nodes(current_site_id)
         site_nodes: dict | None = None
         site_unavailable: frozenset = frozenset()
+        site_flags: dict[str, HostFlags] = {}
         if site_result is not None:
-            site_nodes, site_unavailable = site_result
+            site_nodes, site_unavailable, site_flags = site_result
 
         for cluster_data in filesystem.list_clusters(ref_dir, current_site_id) or []:
             cluster_id = cluster_data.get("uid")
@@ -944,6 +946,7 @@ async def search_nodes(  # pylint: disable=too-many-locals,too-many-branches,too
                     "cluster_id": cluster_id,
                     "availability": availability,
                     "availability_until": availability_until,
+                    **site_flags.get(node_uuid, HostFlags())._asdict(),
                     "links": [
                         utils.make_node_source_link(
                             source_url, current_site_id, cluster_id, node_uuid, version
