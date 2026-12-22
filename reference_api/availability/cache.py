@@ -2,7 +2,7 @@ import asyncio
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
-from reference_api.availability.models import Interval
+from reference_api.availability.models import HostFlags, Interval
 
 
 @dataclass
@@ -11,6 +11,7 @@ class _SiteData:
     nodes: dict[str, list[Interval]] = field(default_factory=dict)
     known_nodes: frozenset[str] = field(default_factory=frozenset)
     unavailable_nodes: frozenset[str] = field(default_factory=frozenset)
+    host_flags: dict[str, HostFlags] = field(default_factory=dict)
 
 
 class AvailabilityCache:
@@ -26,6 +27,7 @@ class AvailabilityCache:
         nodes: dict[str, list[Interval]],
         known_nodes: frozenset[str],
         unavailable_nodes: frozenset[str],
+        host_flags: dict[str, HostFlags] | None = None,
     ) -> None:
         """Replace all availability data for a site."""
         async with self._lock:
@@ -34,6 +36,7 @@ class AvailabilityCache:
                 nodes=nodes,
                 known_nodes=known_nodes,
                 unavailable_nodes=unavailable_nodes,
+                host_flags=host_flags or {},
             )
 
     async def get_node(
@@ -55,12 +58,12 @@ class AvailabilityCache:
 
     async def get_site_nodes(
         self, site_id: str
-    ) -> tuple[dict[str, list[Interval]], frozenset[str]] | None:
+    ) -> tuple[dict[str, list[Interval]], frozenset[str], dict[str, HostFlags]] | None:
         async with self._lock:
             site = self._data.get(site_id)
             if site is None:
                 return None
-            return dict(site.nodes), frozenset(site.unavailable_nodes)
+            return dict(site.nodes), frozenset(site.unavailable_nodes), dict(site.host_flags)
 
     async def get_site_last_synced(
         self, site_id: str

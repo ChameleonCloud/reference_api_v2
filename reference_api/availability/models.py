@@ -9,6 +9,12 @@ class Interval(NamedTuple):
     end: datetime
 
 
+class HostFlags(NamedTuple):
+    disabled: bool = False
+    restricted: bool = False
+    restricted_reason: Optional[str] = None
+
+
 class Reservation(BaseModel):
     start: datetime
     end: datetime
@@ -30,6 +36,9 @@ class SearchNodeItem(BaseModel):
     cluster_id: str
     availability: str  # "available" | "reserved" | "unknown"
     availability_until: Optional[datetime] = None
+    disabled: bool = False
+    restricted: bool = False
+    restricted_reason: Optional[str] = None
     model_config = ConfigDict(extra="allow")
 
 
