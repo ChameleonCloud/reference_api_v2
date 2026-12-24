@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from reference_api.availability.blazar_client import _parse_dt
 from reference_api.availability.cache import AvailabilityCache
-from reference_api.availability.models import Interval
+from reference_api.availability.models import HostFlags, Interval
 
 NODE_UUID = "03129bbe-330c-4591-bc17-96d7e15d3e74"   # gpu_rtx_6000, gpu, x86_64, 128 GiB, no IB
 NODE_UUID_2 = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"  # compute_haswell, no gpu, aarch64, 64 GiB, IB
@@ -195,6 +195,47 @@ def test_search_maintenance_status(mock_ref_dir, tmp_repo_dir):
     items = {item["uid"]: item for item in r.json()["items"]}
     assert items[NODE_UUID]["availability"] == "maintenance"
     assert items[NODE_UUID_2]["availability"] == "available"
+
+
+def test_search_host_flags(mock_ref_dir, tmp_repo_dir):
+    cache = AvailabilityCache()
+    flags = {NODE_UUID: HostFlags(restricted=True, restricted_reason="Reserved for a class")}
+    asyncio.run(cache.update_site("uc", {}, ALL_KNOWN, frozenset(), flags))
+    client = _make_client(mock_ref_dir, tmp_repo_dir, cache)
+    items = {item["uid"]: item for item in client.get("/nodes/search").json()["items"]}
+    assert items[NODE_UUID]["availability"] == "available"
+    assert items[NODE_UUID]["restricted"] is True
+    assert items[NODE_UUID]["restricted_reason"] == "Reserved for a class"
+    assert items[NODE_UUID_2]["restricted"] is False
+    assert items[NODE_UUID_2]["disabled"] is False
+
+
+def test_list_host_allocations_host_flags():
+    from reference_api.availability.blazar_client import BlazarClient
+    client = BlazarClient.__new__(BlazarClient)
+    client._client = MagicMock()
+    client._client.allocation.list.return_value = []
+    client._client.host.list.return_value = [
+        {"id": "1", "hypervisor_hostname": "free", "reservable": True, "disabled": False},
+        {"id": "2", "hypervisor_hostname": "failed", "reservable": False, "disabled": False},
+        {"id": "3", "hypervisor_hostname": "disabled", "reservable": False, "disabled": True},
+        {
+            "id": "4",
+            "hypervisor_hostname": "restricted",
+            "reservable": True,
+            "disabled": False,
+            "authorized_projects": "project-a,project-b",
+            "restricted_reason": "Reserved for a class",
+        },
+    ]
+    _, _, unavailable, flags = client.list_host_allocations()
+    assert unavailable == {"failed", "disabled"}
+    assert flags == {
+        "free": HostFlags(),
+        "failed": HostFlags(),
+        "disabled": HostFlags(disabled=True),
+        "restricted": HostFlags(restricted=True, restricted_reason="Reserved for a class"),
+    }
 
 
 def test_search_future_reservation_shows_available(mock_ref_dir, tmp_repo_dir, seeded_cache):

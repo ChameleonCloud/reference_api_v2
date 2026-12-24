@@ -10,7 +10,7 @@ import openstack.config
 import openstack.connection
 from blazarclient.client import Client as _BlazarClient  # type: ignore[import-untyped]
 
-from reference_api.availability.models import Interval
+from reference_api.availability.models import HostFlags, Interval
 
 LOG = logging.getLogger(__name__)
 
@@ -48,8 +48,8 @@ class BlazarClient:  # pylint: disable=too-few-public-methods
 
     def list_host_allocations(  # pylint: disable=too-many-locals
         self,
-    ) -> tuple[dict[str, list[Interval]], frozenset[str], frozenset[str]]:
-        """Return (reservations, known_uuids, unavailable_uuids).
+    ) -> tuple[dict[str, list[Interval]], frozenset[str], frozenset[str], dict[str, HostFlags]]:
+        """Return (reservations, known_uuids, unavailable_uuids, host_flags).
 
         unavailable_uuids contains nodes that are disabled or non-reservable.
         """
@@ -73,6 +73,15 @@ class BlazarClient:  # pylint: disable=too-few-public-methods
             if h.get("hypervisor_hostname")
             and not (h.get("reservable", True) and not h.get("disabled", False))
         )
+        host_flags = {
+            h["hypervisor_hostname"]: HostFlags(
+                disabled=bool(h.get("disabled")),
+                restricted=bool(h.get("authorized_projects")),
+                restricted_reason=h.get("restricted_reason"),
+            )
+            for h in all_hosts
+            if h.get("hypervisor_hostname")
+        }
         LOG.debug("Found %d hosts (%d unavailable)", len(known_uuids), len(unavailable_uuids))
 
         result: dict[str, list[Interval]] = {}
@@ -87,7 +96,7 @@ class BlazarClient:  # pylint: disable=too-few-public-methods
                 if start and end:
                     intervals.append(Interval(start, end))
             result[node_uuid] = intervals
-        return result, known_uuids, unavailable_uuids
+        return result, known_uuids, unavailable_uuids, host_flags
 
     def get_flavor_availability(
         self, flavor_id: str, start_date: datetime, end_date: datetime
